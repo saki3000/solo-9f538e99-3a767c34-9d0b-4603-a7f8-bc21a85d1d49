@@ -42,6 +42,42 @@ class Inventory(BaseModel):
     pvs: List[PVSpec] = Field(default_factory=list)
 
 
+class NodePVSpec(BaseModel):
+    """单节点更新请求中的一块本地 PV（节点由路径参数确定）。"""
+
+    name: str = Field(..., min_length=1, description="本地 PV 名称，须全局唯一")
+    capacity: float = Field(..., gt=0, description="PV 容量（GiB），不得小于已绑定 PVC")
+
+    @field_validator("capacity")
+    @classmethod
+    def _finite(cls, v: float) -> float:
+        if v != v or v in (float("inf"), float("-inf")):
+            raise ValueError("capacity 必须是有限正数")
+        return float(v)
+
+
+class NodeInventoryUpdate(BaseModel):
+    """更新单个现有节点的 CPU 总量与该节点 *完整* 的本地 PV 清单。"""
+
+    cpu_total: float = Field(
+        ..., gt=0, description="该节点新的 CPU 总量（核数），须覆盖已预留的 CPU"
+    )
+    pvs: List[NodePVSpec] = Field(
+        ...,
+        description=(
+            "该节点完整的本地 PV 清单：已绑定的盘必须保留且容量不小于原 PVC；"
+            "未绑定的盘可增删或调整容量。盘名须全局唯一。"
+        ),
+    )
+
+    @field_validator("cpu_total")
+    @classmethod
+    def _finite(cls, v: float) -> float:
+        if v != v or v in (float("inf"), float("-inf")):
+            raise ValueError("cpu_total 必须是有限正数")
+        return float(v)
+
+
 class PodRequest(BaseModel):
     id: Optional[str] = Field(
         default=None,
